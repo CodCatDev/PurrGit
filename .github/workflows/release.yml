@@ -1,28 +1,33 @@
-name: Build and Release PurrGit
+name: Build PurrGit Binaries
 
 on:
   push:
     tags:
       - 'v*'
 
-permissions:
-  contents: write
-
 jobs:
   build-host:
-    name: Build Native (${{ matrix.artifact_name }})
+    name: Build Native (${{ matrix.os_name }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         include:
           - os: ubuntu-latest
-            artifact_name: purrgit-linux-x86_64
+            os_name: linux
+            arch: x86_64
+            ext: ""
           - os: windows-latest
-            artifact_name: purrgit-windows-x64.exe
+            os_name: windows
+            arch: x64
+            ext: ".exe"
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+
+    - name: Extract Tag Name
+      shell: bash
+      run: echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
 
     - name: Set up Python
       uses: actions/setup-python@v5
@@ -39,19 +44,21 @@ jobs:
       shell: bash
       run: |
         if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
-          pyinstaller --onefile --noconfirm --clean --paths=src --icon=assets/icon.ico --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=${{ matrix.artifact_name }} src/__init__.py
+          pyinstaller --onefile --noconfirm --clean --paths=src --icon=assets/icon.ico --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=temp_build src/__init__.py
         else
-          pyinstaller --onefile --noconfirm --clean --paths=src --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=${{ matrix.artifact_name }} src/__init__.py
+          pyinstaller --onefile --noconfirm --clean --paths=src --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=temp_build src/__init__.py
         fi
-        if [ -f "dist/${{ matrix.artifact_name }}" ]; then cp "dist/${{ matrix.artifact_name }}" .; fi
-        if [ -f "dist/${{ matrix.artifact_name }}.exe" ]; then cp "dist/${{ matrix.artifact_name }}.exe" .; fi
+        
+        FINAL_NAME="purrgit_${{ env.TAG_VERSION }}_${{ matrix.os_name }}_${{ matrix.arch }}${{ matrix.ext }}"
+        
+        if [ -f "dist/temp_build" ]; then cp "dist/temp_build" "$FINAL_NAME"; fi
+        if [ -f "dist/temp_build.exe" ]; then cp "dist/temp_build.exe" "$FINAL_NAME"; fi
 
-    - name: Upload Artifacts to Release
-      uses: softprops/action-gh-release@v2
+    - name: Upload Local Artifact
+      uses: actions/upload-artifact@v4
       with:
-        files: ${{ matrix.artifact_name }}*
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        name: purrgit_${{ env.TAG_VERSION }}_${{ matrix.os_name }}_${{ matrix.arch }}
+        path: purrgit_*
 
   build-arm:
     name: Build Linux ARM
@@ -59,6 +66,10 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+
+    - name: Extract Tag Name
+      shell: bash
+      run: echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
 
     - name: Set up QEMU for ARM emulation
       uses: docker/setup-qemu-action@v3
@@ -69,14 +80,12 @@ jobs:
           apt-get update && apt-get install -y binutils gcc && \
           python -m pip install --upgrade pip && \
           pip install pyinstaller aiohttp aiofiles && \
-          pyinstaller --onefile --noconfirm --clean --paths=src --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=purrgit-linux-arm64 src/__init__.py && \
-          cp dist/purrgit-linux-arm64 .
+          pyinstaller --onefile --noconfirm --clean --paths=src --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=temp_build src/__init__.py && \
+          cp dist/temp_build ./purrgit_${{ env.TAG_VERSION }}_linux_arm64
         "
 
-    - name: Upload ARM Artifact to Release
-      uses: softprops/action-gh-release@v2
+    - name: Upload ARM Artifact
+      uses: actions/upload-artifact@v4
       with:
-        files: purrgit-linux-arm64
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
+        name: purrgit_${{ env.TAG_VERSION }}_linux_arm64
+        path: purrgit_${{ env.TAG_VERSION }}_linux_arm64
