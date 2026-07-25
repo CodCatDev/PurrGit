@@ -14,13 +14,8 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact_name: purrgit-linux-x86_64
-            python_arch: 'x64'
           - os: windows-latest
             artifact_name: purrgit-windows-x64.exe
-            python_arch: 'x64'
-          - os: windows-latest
-            artifact_name: purrgit-windows-x86.exe
-            python_arch: 'x86'
 
     steps:
     - name: Checkout repository
@@ -29,8 +24,8 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: '3.11'
-        architecture: ${{ matrix.python_arch }}
+        python-version: '3.10'
+        architecture: 'x64'
 
     - name: Install dependencies
       run: |
@@ -67,7 +62,7 @@ jobs:
 
     - name: Build on ARM inside Docker Container
       run: |
-        docker run --rm -v ${{ github.workspace }}:/work -w /work arm64v8/python:3.11-slim-bookworm /bin/bash -c "
+        docker run --rm --platform linux/arm64 -v ${{ github.workspace }}:/work -w /work arm64v8/python:3.11-slim-bookworm /bin/bash -c "
           apt-get update && apt-get install -y binutils gcc && \
           python -m pip install --upgrade pip && \
           pip install pyinstaller aiohttp aiofiles && \
@@ -81,3 +76,4 @@ jobs:
         files: purrgit-linux-arm64
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
