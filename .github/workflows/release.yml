@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 jobs:
   build-host:
@@ -25,9 +26,17 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
-    - name: Extract Tag Name
+    - name: Get Version Name
       shell: bash
-      run: echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+      run: |
+        if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+          echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+        else
+          FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F '"' '{print $2}')
+          if [ -z "$FILE_VER" ]; then FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F "'" '{print $2}'); fi
+          if [ -z "$FILE_VER" ]; then FILE_VER="0.1.0"; fi
+          echo "TAG_VERSION=v${FILE_VER}" >> $GITHUB_ENV
+        fi
 
     - name: Set up Python
       uses: actions/setup-python@v5
@@ -67,9 +76,17 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
-    - name: Extract Tag Name
+    - name: Get Version Name
       shell: bash
-      run: echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+      run: |
+        if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+          echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+        else
+          FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F '"' '{print $2}')
+          if [ -z "$FILE_VER" ]; then FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F "'" '{print $2}'); fi
+          if [ -z "$FILE_VER" ]; then FILE_VER="0.1.0"; fi
+          echo "TAG_VERSION=v${FILE_VER}" >> $GITHUB_ENV
+        fi
 
     - name: Set up QEMU for ARM emulation
       uses: docker/setup-qemu-action@v3
