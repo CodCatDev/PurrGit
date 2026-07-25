@@ -1,0 +1,83 @@
+name: Build and Release PurrGit
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-host:
+    name: Build Native (${{ matrix.artifact_name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_name: purrgit-linux-x86_64
+            python_arch: 'x64'
+          - os: windows-latest
+            artifact_name: purrgit-windows-x64.exe
+            python_arch: 'x64'
+          - os: windows-latest
+            artifact_name: purrgit-windows-x86.exe
+            python_arch: 'x86'
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        architecture: ${{ matrix.python_arch }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pyinstaller aiohttp aiofiles
+
+    - name: Build Binary with PyInstaller
+      shell: bash
+      run: |
+        if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
+          pyinstaller --onefile --noconfirm --clean --paths=src --icon=assets/icon.ico --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=${{ matrix.artifact_name }} src/__init__.py
+        else
+          pyinstaller --onefile --noconfirm --clean --paths=src --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=${{ matrix.artifact_name }} src/__init__.py
+        fi
+        if [ -f "dist/${{ matrix.artifact_name }}" ]; then cp "dist/${{ matrix.artifact_name }}" .; fi
+        if [ -f "dist/${{ matrix.artifact_name }}.exe" ]; then cp "dist/${{ matrix.artifact_name }}.exe" .; fi
+
+    - name: Upload Artifacts to Release
+      uses: softprops/action-gh-release@v2
+      with:
+        files: ${{ matrix.artifact_name }}*
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-arm:
+    name: Build Linux ARM
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up QEMU for ARM emulation
+      uses: docker/setup-qemu-action@v3
+
+    - name: Build on ARM inside Docker Container
+      run: |
+        docker run --rm -v ${{ github.workspace }}:/work -w /work arm64v8/python:3.11-slim-bookworm /bin/bash -c "
+          apt-get update && apt-get install -y binutils gcc && \
+          python -m pip install --upgrade pip && \
+          pip install pyinstaller aiohttp aiofiles && \
+          pyinstaller --onefile --noconfirm --clean --paths=src --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=purrgit-linux-arm64 src/__init__.py && \
+          cp dist/purrgit-linux-arm64 .
+        "
+
+    - name: Upload ARM Artifact to Release
+      uses: softprops/action-gh-release@v2
+      with:
+        files: purrgit-linux-arm64
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
