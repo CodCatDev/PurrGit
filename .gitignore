@@ -1,0 +1,21 @@
+# pyinstaller
+dist/
+build/
+*.spec
+
+# python cache
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# venv
+venv/
+.venv/
+env/
+
+# local configs
+.env
+
+# IDE's
+.vscode/
+.idea/
