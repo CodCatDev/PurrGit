@@ -7,8 +7,29 @@ on:
   workflow_dispatch:
 
 jobs:
+  lint:
+    name: Lint & Pre-build Check
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+
+    - name: Install Lint Tools
+      run: |
+        python -m pip install --upgrade pip
+        pip install ruff
+
+    - name: Check code for errors
+      run: ruff check src/
+
   build-host:
     name: Build Native (${{ matrix.os_name }})
+    needs: lint
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -21,7 +42,6 @@ jobs:
             os_name: windows
             arch: x64
             ext: ".exe"
-
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
@@ -71,6 +91,7 @@ jobs:
 
   build-arm:
     name: Build Linux ARM
+    needs: lint
     runs-on: ubuntu-latest
     steps:
     - name: Checkout repository
@@ -83,7 +104,7 @@ jobs:
           echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
         else
           FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F '"' '{print $2}')
-          if [ -z "$FILE_VER" ]; then FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F "'" '{print $2}'); fi
+          if [ -z "$FILE_VER" ]; then FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F '"' '{print $2}'); fi
           if [ -z "$FILE_VER" ]; then FILE_VER="0.1.0"; fi
           echo "TAG_VERSION=v${FILE_VER}" >> $GITHUB_ENV
         fi
@@ -106,3 +127,31 @@ jobs:
       with:
         name: purrgit_${{ env.TAG_VERSION }}_linux_arm64
         path: purrgit_${{ env.TAG_VERSION }}_linux_arm64
+
+  pre-release-check:
+    name: Verify Build Success
+    needs: [build-host, build-arm]
+    runs-on: ubuntu-latest
+    steps:
+    - name: Confirm builds completed
+      run: echo "All platforms compiled successfully."
+
+  release:
+    name: Deploy to GitHub Releases
+    needs: pre-release-check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Download All Artifacts
+      uses: actions/download-artifact@v4
+      with:
+        path: assets_to_deploy
+        merge-multiple: true
+
+    - name: Publish Artifacts to GitHub Release
+      uses: softprops/action-gh-release@v2
+      with:
+        files: assets_to_deploy/*
+        generate_release_notes: true
