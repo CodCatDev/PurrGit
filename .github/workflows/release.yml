@@ -27,21 +27,10 @@ jobs:
     - name: Check code for errors
       run: ruff check src/
 
-  build-host:
-    name: Build Native (${{ matrix.os_name }})
+  build-linux-x86:
+    name: Build Linux x86_64
     needs: lint
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            os_name: linux
-            arch: x86_64
-            ext: ""
-          - os: windows-latest
-            os_name: windows
-            arch: x64
-            ext: ".exe"
+    runs-on: ubuntu-latest
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
@@ -72,22 +61,61 @@ jobs:
     - name: Build Binary with PyInstaller
       shell: bash
       run: |
-        if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
-          pyinstaller --onefile --noconfirm --clean --paths=src --icon=assets/icon.ico --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=temp_build src/__init__.py
-        else
-          pyinstaller --onefile --noconfirm --clean --paths=src --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=temp_build src/__init__.py
-        fi
+        pyinstaller --onefile --noconfirm --clean --paths=src --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=temp_build src/__init__.py
         
-        FINAL_NAME="purrgit_${{ env.TAG_VERSION }}_${{ matrix.os_name }}_${{ matrix.arch }}${{ matrix.ext }}"
-        
+        FINAL_NAME="purrgit_${{ env.TAG_VERSION }}_linux_x86_64"
         if [ -f "dist/temp_build" ]; then cp "dist/temp_build" "$FINAL_NAME"; fi
-        if [ -f "dist/temp_build.exe" ]; then cp "dist/temp_build.exe" "$FINAL_NAME"; fi
 
-    - name: Upload Local Artifact
+    - name: Upload Linux x86_64 Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: purrgit_${{ env.TAG_VERSION }}_${{ matrix.os_name }}_${{ matrix.arch }}
-        path: purrgit_*
+        name: purrgit_${{ env.TAG_VERSION }}_linux_x86_64
+        path: purrgit_${{ env.TAG_VERSION }}_linux_x86_64
+
+  build-windows-x64:
+    name: Build Windows x64
+    needs: lint
+    runs-on: windows-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Get Version Name
+      shell: bash
+      run: |
+        if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+          echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+        else
+          FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F '"' '{print $2}')
+          if [ -z "$FILE_VER" ]; then FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F "'" '{print $2}'); fi
+          if [ -z "$FILE_VER" ]; then FILE_VER="0.1.0"; fi
+          echo "TAG_VERSION=v${FILE_VER}" >> $GITHUB_ENV
+        fi
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+        architecture: 'x64'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pyinstaller aiohttp aiofiles
+
+    - name: Build Binary with PyInstaller
+      shell: bash
+      run: |
+        pyinstaller --onefile --noconfirm --clean --paths=src --icon=assets/icon.ico --exclude-module=tkinter --exclude-module=pygame --exclude-module=unittest --exclude-module=pydoc --exclude-module=sqlite3 --exclude-module=email --name=temp_build src/__init__.py
+        
+        FINAL_NAME="purrgit_${{ env.TAG_VERSION }}_windows_x64.exe"
+        if [ -f "dist/temp_build.exe" ]; then cp "dist/temp_build.exe" "$FINAL_NAME"; fi
+
+    - name: Upload Windows x64 Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: purrgit_${{ env.TAG_VERSION }}_windows_x64
+        path: purrgit_${{ env.TAG_VERSION }}_windows_x64.exe
 
   build-arm:
     name: Build Linux ARM
@@ -104,7 +132,7 @@ jobs:
           echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
         else
           FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F '"' '{print $2}')
-          if [ -z "$FILE_VER" ]; then FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F '"' '{print $2}'); fi
+          if [ -z "$FILE_VER" ]; then FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F "'" '{print $2}'); fi
           if [ -z "$FILE_VER" ]; then FILE_VER="0.1.0"; fi
           echo "TAG_VERSION=v${FILE_VER}" >> $GITHUB_ENV
         fi
@@ -130,7 +158,7 @@ jobs:
 
   pre-release-check:
     name: Verify Build Success
-    needs: [build-host, build-arm]
+    needs: [build-linux-x86, build-windows-x64, build-arm]
     runs-on: ubuntu-latest
     steps:
     - name: Confirm builds completed
@@ -139,11 +167,26 @@ jobs:
   release:
     name: Deploy to GitHub Releases
     needs: pre-release-check
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Get Version Name
+      shell: bash
+      run: |
+        if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+          echo "TAG_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+        else
+          FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F '"' '{print $2}')
+          if [ -z "$FILE_VER" ]; then FILE_VER=$(grep "__version__" src/__init__.py | head -n 1 | awk -F "'" '{print $2}'); fi
+          if [ -z "$FILE_VER" ]; then FILE_VER="0.1.0"; fi
+          echo "TAG_VERSION=v${FILE_VER}" >> $GITHUB_ENV
+        fi
+
     - name: Download All Artifacts
       uses: actions/download-artifact@v4
       with:
@@ -154,4 +197,8 @@ jobs:
       uses: softprops/action-gh-release@v2
       with:
         files: assets_to_deploy/*
+        tag_name: ${{ env.TAG_VERSION }}
+        name: ${{ env.TAG_VERSION }}
+        draft: true
         generate_release_notes: true
+
