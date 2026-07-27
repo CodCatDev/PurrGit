@@ -1,11 +1,10 @@
-from core import test1
+from core.web import manage
+import asyncio
 
-__version__ = "0.1.1a"
+__version__ = "0.1.3a"
 
 def main() -> int:
-    print('TEST-BUILD-DONE')
-    test1()
-    input()
+    manage.run()
     return 0
 
 if __name__ == "__main__":
