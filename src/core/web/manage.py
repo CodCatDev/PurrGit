@@ -1,5 +1,7 @@
 from aiohttp import web
+
 from core.web.server import handle_info_refs
+
 
 def init_app():
     app = web.Application()

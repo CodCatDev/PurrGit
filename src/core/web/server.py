@@ -1,5 +1,7 @@
 from aiohttp import web
+
 from core.engine.pkt import encodePkt
+
 
 async def handle_info_refs(request: web.Request) -> web.Response:
     repo_name = request.match_info.get('repo')
@@ -14,7 +16,7 @@ async def handle_info_refs(request: web.Request) -> web.Response:
     }
     
     body = bytearray()
-    body.extend(encodePkt(f"# service={service}\n".encode('utf-8')))
+    body.extend(encodePkt(f"# service={service}\n".encode()))
     body.extend(encodePkt(None))
     body.extend(encodePkt(None))
     

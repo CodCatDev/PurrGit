@@ -1,5 +1,4 @@
 from core.web import manage
-import asyncio
 
 __version__ = "0.1.3a"
 
