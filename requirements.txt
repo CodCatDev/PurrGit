@@ -1,1 +1,2 @@
 pyinstaller==6.21.0
+aiohttp==3.13.3

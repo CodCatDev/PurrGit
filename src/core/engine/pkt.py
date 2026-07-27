@@ -1,4 +1,6 @@
-def encodePkt(data: bytes) -> bytes:
+from typing import Any
+
+def encodePkt(data: Any) -> bytes:
     if not data:
         return b"0000"
     length = len(data) + 4
